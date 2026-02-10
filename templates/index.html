@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0f172a">
+    <title>MYF AI v2.0 - Gelişmiş Kriz Yönetimi</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+    <!-- GİRİŞ EKRANI -->
+    <div id="auth-screen">
+        <div class="auth-card">
+            <h2>🚨 MYF AI v2.0</h2>
+            <p style="margin-bottom: 20px; opacity: 0.8;">Gelişmiş Kriz Yönetim Sistemi</p>
+            
+            <input type="text" id="name-in" class="auth-input" placeholder="İsim Soyisim" required>
+            
+            <!-- Profil Bilgileri -->
+            <details style="margin: 15px 0; text-align: left;">
+                <summary style="cursor: pointer; opacity: 0.8;">📋 Profil Bilgileri (İsteğe bağlı)</summary>
+                <div style="margin-top: 10px;">
+                    <select id="blood-type" class="auth-input">
+                        <option value="">Kan Grubu</option>
+                        <option value="A+">A Rh+</option>
+                        <option value="A-">A Rh-</option>
+                        <option value="B+">B Rh+</option>
+                        <option value="B-">B Rh-</option>
+                        <option value="AB+">AB Rh+</option>
+                        <option value="AB-">AB Rh-</option>
+                        <option value="0+">0 Rh+</option>
+                        <option value="0-">0 Rh-</option>
+                    </select>
+                    <input type="text" id="medical-info" class="auth-input" placeholder="Kronik hastalık, alerji">
+                    <input type="tel" id="emergency-contact" class="auth-input" placeholder="Acil durum telefonu">
+                </div>
+            </details>
+            
+            <button onclick="login(false)" class="auth-btn">👤 Vatandaş Girişi</button>
+            
+            <details>
+                <summary style="cursor: pointer; margin: 15px 0; opacity: 0.7;">🚑 Yetkili Girişi</summary>
+                <input type="password" id="auth-pass" class="auth-input" placeholder="Şifre">
+                <button onclick="login(true)" class="auth-btn">🚑 Yetkili Girişi</button>
+            </details>
+        </div>
+    </div>
+
+    <!-- ANA UYGULAMA -->
+    <div class="chat-container" style="display: none;">
+        <div class="stats-bar">
+            <div>👥 <span id="st-total">0</span></div>
+            <div>🆘 <span id="st-enkaz">0</span></div>
+            <div>🏥 <span id="st-tibbi">0</span></div>
+            <button class="stat-btn" onclick="toggleMap()">🗺️</button>
+            <button class="stat-btn" onclick="toggleStats()">📊</button>
+            <button class="stat-btn" onclick="showRooms()">🚪</button>
+            <button class="stat-btn" id="admin-toggle" onclick="toggleAdminPanel()" style="display:none;">🚑</button>
+        </div>
+
+        <div id="messages"></div>
+
+        <div class="quick-actions">
+            <button class="btn-q" style="background: var(--safe);" onclick="sendQuick('✅ Güvendeyim')">✅ Güvendeyim</button>
+            <button class="btn-q" style="background: var(--emergency);" onclick="sendQuick('🆘 Yardım!')">🆘 Acil</button>
+            <button class="btn-q" style="background: var(--accent);" onclick="shareLoc()">📍 Konum</button>
+            <button class="btn-q" style="background: var(--help);" onclick="sendQuick('🍞 Gıda')">🍞 Gıda</button>
+            <button class="btn-q" style="background: #06b6d4;" onclick="sendQuick('💧 Su')">💧 Su</button>
+            <button class="btn-q" style="background: #8b5cf6;" onclick="sendQuick('🏥 Tıbbi')">🏥 Tıbbi</button>
+        </div>
+
+        <div class="input-area">
+            <button id="record-btn" class="send-btn" style="background: #ef4444;" 
+                    onmousedown="startRecord(event)" onmouseup="stopRecord(event)"
+                    ontouchstart="startRecord(event)" ontouchend="stopRecord(event)">🎤</button>
+            <input type="text" id="msg-in" placeholder="Mesaj..." onkeypress="if(event.key==='Enter') sendMsg()">
+            <button class="send-btn" onclick="openCamera()">📷</button>
+            <button class="send-btn" onclick="sendMsg()">📤</button>
+        </div>
+    </div>
+
+    <!-- HARİTA PANEL -->
+    <div id="map-panel">
+        <div class="map-header">
+            <span>🗺️ Harita</span>
+            <div>
+                <button class="map-filter-btn active" onclick="applyMapFilter('HEPSI')">Hepsi</button>
+                <button class="map-filter-btn" onclick="applyMapFilter('KRİTİK')">Kritik</button>
+                <button class="map-filter-btn" onclick="toggleHeatmap()">🔥</button>
+                <button class="map-close-btn" onclick="toggleMap()">✕</button>
+            </div>
+        </div>
+        <div id="map"></div>
+    </div>
+
+    <!-- İSTATİSTİK PANEL -->
+    <div id="stats-panel">
+        <div class="stats-header">
+            <span>📊 İstatistikler</span>
+            <button class="map-close-btn" onclick="toggleStats()">✕</button>
+        </div>
+        <div class="stats-content">
+            <canvas id="priorityChart" style="max-height: 200px;"></canvas>
+            <canvas id="hourlyChart" style="max-height: 200px; margin-top: 20px;"></canvas>
+        </div>
+    </div>
+
+    <!-- ODA PANELİ -->
+    <div id="rooms-panel">
+        <div class="panel-header">
+            <span>🚪 Odalar</span>
+            <button class="map-close-btn" onclick="closeRooms()">✕</button>
+        </div>
+        <div id="rooms-list"></div>
+    </div>
+
+    <!-- YETKİLİ PANELİ -->
+    <div id="admin-panel">
+        <div class="admin-header">
+            <span>🚑 Yetkili Paneli</span>
+            <button class="map-close-btn" onclick="toggleAdminPanel()">✕</button>
+        </div>
+        <div class="admin-content">
+            <div class="admin-section">
+                <h3>📢 Toplu Mesaj</h3>
+                <textarea id="broadcast-msg" placeholder="Tüm kullanıcılara..." rows="3"></textarea>
+                <button class="admin-btn" onclick="sendBroadcast()">Gönder</button>
+            </div>
+            <div class="admin-section">
+                <h3>📋 Görev Oluştur</h3>
+                <select id="task-type">
+                    <option value="rescue">Kurtarma</option>
+                    <option value="medical">Tıbbi</option>
+                    <option value="logistics">Lojistik</option>
+                </select>
+                <textarea id="task-desc" placeholder="Görev..." rows="2"></textarea>
+                <input type="text" id="task-assigned" placeholder="Atanan">
+                <button class="admin-btn" onclick="createTask()">Oluştur</button>
+            </div>
+            <div class="admin-section">
+                <button class="admin-btn" onclick="downloadReport()">📥 Rapor</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- KAMERA UI -->
+    <div id="camera-ui">
+        <video id="cam-preview" autoplay playsinline></video>
+        <div class="cam-controls">
+            <button class="cam-btn" onclick="closeCamera()">❌</button>
+            <button class="cam-btn" onclick="capturePhoto()">📸</button>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
